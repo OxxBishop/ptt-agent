@@ -62,6 +62,7 @@ class ApiConfig:
 @dataclass(slots=True)
 class InjectionConfig:
     auto_enter: bool = True
+    enter_delay_ms: int = 400
     restore_clipboard: bool = True
     restore_delay_ms: int = 150
     trailing_space: bool = False

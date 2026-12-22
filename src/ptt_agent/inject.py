@@ -108,8 +108,12 @@ class TextInjector:
                 self._keyboard.tap("v")
 
         if self._cfg.auto_enter:
+            # Terminal apps treat an Enter that arrives right behind a paste as part of the
+            # pasted text (a new line), so let the paste settle before submitting.
+            time.sleep(max(self._cfg.enter_delay_ms, 30) / 1000.0)
+            self._keyboard.press(Key.enter)
             time.sleep(0.03)
-            self._keyboard.tap(Key.enter)
+            self._keyboard.release(Key.enter)
 
         if self._cfg.restore_clipboard and previous_clipboard is not None:
             time.sleep(max(self._cfg.restore_delay_ms, 50) / 1000.0)

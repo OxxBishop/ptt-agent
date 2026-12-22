@@ -47,6 +47,8 @@ timeout_seconds = 20
 [injection]
 # Press Enter automatically after pasting so releasing the key immediately sends the prompt
 auto_enter = true
+# Wait this long after pasting before pressing Enter. Raise it if text is pasted but not sent.
+enter_delay_ms = 400
 # Restore your previous clipboard contents after pasting
 restore_clipboard = true
 restore_delay_ms = 150
