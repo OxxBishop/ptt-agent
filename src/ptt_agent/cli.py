@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import queue
 import shutil
 import sys
 import threading
@@ -68,11 +69,14 @@ class PushToTalkDaemon:
         self._key_down = False
         self._recording = False
         self._busy = False
+        # Key events are handled off the listener thread: opening a microphone can take
+        # long enough that Windows drops the key-release event if the hook is blocked.
+        self._events: queue.SimpleQueue[bool] = queue.SimpleQueue()
 
     def _start_recording(self) -> None:
-        self._recording = True
         play_cue("start", self._cfg.audio.sound_cues)
         self._recorder.start()
+        self._recording = True
         print("[rec] listening...", flush=True)
 
     def _stop_and_transcribe(self) -> None:
@@ -104,8 +108,26 @@ class PushToTalkDaemon:
                 self._busy = False
 
     def _on_press(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
-        if key != self._target_key:
-            return
+        if key == self._target_key:
+            self._events.put(True)
+
+    def _on_release(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
+        if key == self._target_key:
+            self._events.put(False)
+
+    def _event_loop(self) -> None:
+        while True:
+            pressed = self._events.get()
+            try:
+                if pressed:
+                    self._handle_press()
+                else:
+                    self._handle_release()
+            except Exception as exc:  # e.g. microphone unplugged or in use
+                play_cue("error", self._cfg.audio.sound_cues)
+                print(f"[error] {exc}", file=sys.stderr, flush=True)
+
+    def _handle_press(self) -> None:
         with self._lock:
             if self._key_down:
                 return  # ignore OS key auto-repeat
@@ -121,9 +143,7 @@ class PushToTalkDaemon:
                 else:
                     self._stop_and_transcribe()
 
-    def _on_release(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
-        if key != self._target_key:
-            return
+    def _handle_release(self) -> None:
         with self._lock:
             self._key_down = False
             if self._cfg.hotkey.mode == "hold" and self._recording:
@@ -135,6 +155,7 @@ class PushToTalkDaemon:
             f"ptt-agent running. {action} [{self._cfg.hotkey.key}] to dictate. Press Ctrl+C to quit.",
             flush=True,
         )
+        threading.Thread(target=self._event_loop, daemon=True).start()
         with keyboard.Listener(on_press=self._on_press, on_release=self._on_release) as listener:
             try:
                 listener.join()
