@@ -1,0 +1,54 @@
+# ptt-agent configuration
+# Default location:
+#   Linux:   ~/.config/ptt-agent/config.toml
+#   Windows: %APPDATA%\ptt-agent\config.toml
+
+[hotkey]
+# Supported keys: ctrl_r, ctrl_l, alt_r, alt_l, shift_r, f1..f12, pause, scroll_lock, insert
+key = "ctrl_r"
+# "hold" = push-to-talk (hold to record, release to transcribe & paste)
+# "toggle" = tap once to start recording, tap again to stop
+mode = "hold"
+
+[audio]
+sample_rate = 16000
+# Optional input device index or name substring (run `ptt-agent --list-mics`). Empty = system default.
+device = ""
+# Ignore accidental taps shorter than this (milliseconds)
+min_duration_ms = 250
+# Ignore silent recordings below this RMS amplitude (0.0 to disable)
+silence_rms_threshold = 0.003
+# Play a soft beep on start/stop
+sound_cues = true
+
+[transcription]
+# "local" (offline faster-whisper) or "api" (Groq / OpenAI-compatible Whisper endpoint)
+backend = "local"
+# Local model: tiny.en, base.en, small.en, medium.en, large-v3-turbo (base.en is fast on CPU; small.en/large-v3-turbo great on GPU)
+model = "base.en"
+# "auto" picks CUDA if available, otherwise CPU
+device = "auto"
+# "auto" picks float16 on CUDA and int8 on CPU
+compute_type = "auto"
+language = "en"
+# Hints technical vocabulary so coding terms transcribe accurately
+initial_prompt = "Software engineering prompt: git, GitHub, TypeScript, JavaScript, Python, API, CLI, JSON, SQL, Docker, pytest, npm, refactor, async, regex."
+
+[api]
+# Used only when transcription.backend = "api"
+# Groq (fast & generous free tier): https://api.groq.com/openai/v1/audio/transcriptions (model: whisper-large-v3-turbo)
+# OpenAI:                           https://api.openai.com/v1/audio/transcriptions (model: whisper-1)
+endpoint = "https://api.groq.com/openai/v1/audio/transcriptions"
+model = "whisper-large-v3-turbo"
+# Name of the environment variable holding your API key
+api_key_env = "GROQ_API_KEY"
+timeout_seconds = 20
+
+[injection]
+# Press Enter automatically after pasting so releasing the key immediately sends the prompt
+auto_enter = true
+# Restore your previous clipboard contents after pasting
+restore_clipboard = true
+restore_delay_ms = 150
+# Add a trailing space after pasted text
+trailing_space = false
