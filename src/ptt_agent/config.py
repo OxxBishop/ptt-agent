@@ -25,7 +25,7 @@ VALID_KEYS = {
 
 @dataclass(slots=True)
 class HotkeyConfig:
-    key: str = "ctrl_r"
+    key: str = "shift_r"
     mode: str = "hold"
 
 

@@ -2,7 +2,7 @@
 
 Lightweight, cross-platform **push-to-talk (PTT) voice dictation** for prompting AI coding agents (Claude Code, Cursor, Antigravity, terminals, browsers, or any focused text box).
 
-Hold **Right Ctrl**, speak your prompt, release — your speech is transcribed locally via [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper) (or optionally via a fast Groq/OpenAI Whisper API) and pasted directly into whatever window has focus, while preserving your clipboard.
+Hold **Right Shift**, speak your prompt, release — your speech is transcribed locally via [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper) (or optionally via a fast Groq/OpenAI Whisper API) and pasted directly into whatever window has focus, while preserving your clipboard.
 
 ## Features
 
