@@ -54,3 +54,12 @@ restore_clipboard = true
 restore_delay_ms = 150
 # Add a trailing space after pasted text
 trailing_space = false
+
+[board]
+# Optional second hotkey that posts your speech to a GitHub issue instead of pasting it.
+# Off while repo is empty. Needs the GitHub CLI, signed in: gh auth login
+key = "ctrl_r"
+repo = ""
+issue = 0
+# Who answers when you don't start with a name: "both", "claude" or "gemini"
+default_agent = "both"

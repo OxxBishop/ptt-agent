@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from ptt_agent.audio import AudioRecorder, load_wav_float32, to_wav_bytes
+from ptt_agent.board import to_order
 from ptt_agent.config import AudioConfig, Config, load_config, validate_config
 from ptt_agent.inject import LINUX_TERMINAL_CLASSES, parse_wm_class
 from ptt_agent.transcribe import build_multipart_form
@@ -89,3 +90,37 @@ def test_build_multipart_form_contains_fields_and_file() -> None:
     assert b'name="model"\r\n\r\nwhisper-large-v3-turbo' in body
     assert b'filename="speech.wav"' in body
     assert b"RIFF....WAVE" in body
+
+
+@pytest.mark.parametrize(
+    ("spoken", "order"),
+    [
+        ("Is the save system safe?", "both: Is the save system safe?"),
+        ("Gemini, check the docs.", "gemini: check the docs."),
+        ("Cloud, what broke?", "claude: what broke?"),
+        ("Both build, add the retry", "both build: add the retry"),
+        ("Claude builds are slow", "claude: builds are slow"),
+        ("Cloudflare is down", "both: Cloudflare is down"),
+        ("Reset.", "reset:"),
+        ("Reset the player's health", "both: Reset the player's health"),
+    ],
+)
+def test_speech_becomes_a_board_order(spoken: str, order: str) -> None:
+    assert to_order(spoken) == order
+
+
+def test_name_alone_is_not_posted() -> None:
+    with pytest.raises(ValueError, match="nothing to post"):
+        to_order("Gemini.")
+
+
+def test_board_config_is_off_by_default_and_checked_when_on(tmp_path: Path) -> None:
+    example = Path(__file__).resolve().parents[1] / "config.example.toml"
+    assert load_config(example).board.repo == ""
+
+    cfg = Config()
+    cfg.board.repo, cfg.board.issue = "me/private", 3
+    validate_config(cfg)
+    cfg.board.key = cfg.hotkey.key
+    with pytest.raises(ValueError, match="different keys"):
+        validate_config(cfg)

@@ -5,11 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
+import re
 import sys
 import tomllib
 
 VALID_MODES = {"hold", "toggle"}
 VALID_BACKENDS = {"local", "api"}
+VALID_AGENTS = {"both", "claude", "gemini"}
 VALID_KEYS = {
     "ctrl_r",
     "ctrl_l",
@@ -69,12 +71,23 @@ class InjectionConfig:
 
 
 @dataclass(slots=True)
+class BoardConfig:
+    """Second hotkey that posts to a GitHub issue. Off while `repo` is empty."""
+
+    key: str = "ctrl_r"
+    repo: str = ""
+    issue: int = 0
+    default_agent: str = "both"
+
+
+@dataclass(slots=True)
 class Config:
     hotkey: HotkeyConfig = field(default_factory=HotkeyConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     transcription: TranscriptionConfig = field(default_factory=TranscriptionConfig)
     api: ApiConfig = field(default_factory=ApiConfig)
     injection: InjectionConfig = field(default_factory=InjectionConfig)
+    board: BoardConfig = field(default_factory=BoardConfig)
 
 
 def default_config_path() -> Path:
@@ -110,6 +123,17 @@ def validate_config(cfg: Config) -> None:
         )
     if cfg.audio.sample_rate <= 0:
         raise ValueError("audio.sample_rate must be positive.")
+    if cfg.board.repo:
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", cfg.board.repo):
+            raise ValueError(f"board.repo={cfg.board.repo!r} must look like 'owner/repo'.")
+        if type(cfg.board.issue) is not int or cfg.board.issue <= 0:
+            raise ValueError("board.issue must be the number of the issue to post to.")
+        if cfg.board.key not in VALID_KEYS:
+            raise ValueError(f"Unsupported board.key={cfg.board.key!r}.")
+        if cfg.board.key == cfg.hotkey.key:
+            raise ValueError("board.key and hotkey.key must be different keys.")
+        if cfg.board.default_agent not in VALID_AGENTS:
+            raise ValueError("board.default_agent must be 'both', 'claude' or 'gemini'.")
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -118,7 +142,7 @@ def load_config(path: Path | None = None) -> Config:
     if target.exists():
         with target.open("rb") as fh:
             data = tomllib.load(fh)
-        for name in ("hotkey", "audio", "transcription", "api", "injection"):
+        for name in ("hotkey", "audio", "transcription", "api", "injection", "board"):
             if isinstance(data.get(name), dict):
                 _merge(getattr(cfg, name), data[name])
     validate_config(cfg)

@@ -13,6 +13,7 @@ import time
 from pynput import keyboard
 
 from ptt_agent.audio import AudioRecorder, list_input_devices, load_wav_float32, play_cue
+from ptt_agent.board import BoardPoster
 from ptt_agent.config import Config, default_config_path, load_config
 from ptt_agent.inject import TextInjector
 from ptt_agent.transcribe import create_transcriber
@@ -53,11 +54,15 @@ def init_config(target: Path) -> None:
 
 
 class PushToTalkDaemon:
-    """Global hotkey -> record -> transcribe -> paste state machine."""
+    """Global hotkey -> record -> transcribe -> paste (or post to the board) state machine."""
 
     def __init__(self, cfg: Config) -> None:
         self._cfg = cfg
-        self._target_key = KEY_MAP[cfg.hotkey.key]
+        self._paste_key = KEY_MAP[cfg.hotkey.key]
+        self._board = BoardPoster(cfg.board) if cfg.board.repo else None
+        self._board_key = KEY_MAP[cfg.board.key] if self._board else None
+        if self._board:
+            cfg.transcription.initial_prompt += " Claude, Gemini, both build."
         self._recorder = AudioRecorder(cfg.audio)
         print("Loading transcription engine...", flush=True)
         t0 = time.monotonic()
@@ -66,12 +71,13 @@ class PushToTalkDaemon:
         self._injector = TextInjector(cfg.injection)
 
         self._lock = threading.Lock()
-        self._key_down = False
+        self._active_key: keyboard.Key | None = None  # the hotkey being held, if any
+        self._recording_key: keyboard.Key | None = None  # the hotkey that started the recording
         self._recording = False
         self._busy = False
         # Key events are handled off the listener thread: opening a microphone can take
         # long enough that Windows drops the key-release event if the hook is blocked.
-        self._events: queue.SimpleQueue[bool] = queue.SimpleQueue()
+        self._events: queue.SimpleQueue[tuple[keyboard.Key, bool]] = queue.SimpleQueue()
 
     def _start_recording(self) -> None:
         play_cue("start", self._cfg.audio.sound_cues)
@@ -84,9 +90,9 @@ class PushToTalkDaemon:
         self._busy = True
         audio = self._recorder.stop()
         play_cue("stop", self._cfg.audio.sound_cues)
-        threading.Thread(target=self._process_audio, args=(audio,), daemon=True).start()
+        threading.Thread(target=self._process_audio, args=(audio, self._recording_key == self._board_key), daemon=True).start()
 
-    def _process_audio(self, audio) -> None:
+    def _process_audio(self, audio, to_board: bool = False) -> None:
         try:
             ok, reason = self._recorder.is_usable(audio)
             if not ok:
@@ -99,7 +105,10 @@ class PushToTalkDaemon:
                 print(f"[empty] no speech detected ({dt:.2f}s)", flush=True)
                 return
             print(f"[ok {dt:.2f}s] {text}", flush=True)
-            self._injector.inject(text)
+            if to_board and self._board:
+                print(f"[board] {self._board.post(text)}", flush=True)
+            else:
+                self._injector.inject(text)
         except Exception as exc:
             play_cue("error", self._cfg.audio.sound_cues)
             print(f"[error] {exc}", file=sys.stderr, flush=True)
@@ -108,44 +117,48 @@ class PushToTalkDaemon:
                 self._busy = False
 
     def _on_press(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
-        if key == self._target_key:
-            self._events.put(True)
+        if key is not None and key in (self._paste_key, self._board_key):
+            self._events.put((key, True))
 
     def _on_release(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
-        if key == self._target_key:
-            self._events.put(False)
+        if key is not None and key in (self._paste_key, self._board_key):
+            self._events.put((key, False))
 
     def _event_loop(self) -> None:
         while True:
-            pressed = self._events.get()
+            key, pressed = self._events.get()
             try:
                 if pressed:
-                    self._handle_press()
+                    self._handle_press(key)
                 else:
-                    self._handle_release()
+                    self._handle_release(key)
             except Exception as exc:  # e.g. microphone unplugged or in use
                 play_cue("error", self._cfg.audio.sound_cues)
                 print(f"[error] {exc}", file=sys.stderr, flush=True)
 
-    def _handle_press(self) -> None:
+    def _handle_press(self, key: keyboard.Key) -> None:
         with self._lock:
-            if self._key_down:
-                return  # ignore OS key auto-repeat
-            self._key_down = True
+            if self._active_key is not None:
+                return  # OS key auto-repeat, or the other hotkey while one is held
+            self._active_key = key
             if self._busy:
                 return
             if self._cfg.hotkey.mode == "hold":
                 if not self._recording:
+                    self._recording_key = key
                     self._start_recording()
             else:  # toggle
                 if not self._recording:
+                    self._recording_key = key
                     self._start_recording()
-                else:
+                elif key == self._recording_key:
                     self._stop_and_transcribe()
 
-    def _handle_release(self) -> None:
+    def _handle_release(self, key: keyboard.Key) -> None:
         with self._lock:
-            self._key_down = False
+            if key != self._active_key:
+                return
+            self._active_key = None
             if self._cfg.hotkey.mode == "hold" and self._recording:
                 self._stop_and_transcribe()
 
@@ -155,6 +168,9 @@ class PushToTalkDaemon:
             f"ptt-agent running. {action} [{self._cfg.hotkey.key}] to dictate. Press Ctrl+C to quit.",
             flush=True,
         )
+        if self._board:
+            b = self._cfg.board
+            print(f"{action} [{b.key}] to post to {b.repo}#{b.issue}.", flush=True)
         threading.Thread(target=self._event_loop, daemon=True).start()
         with keyboard.Listener(on_press=self._on_press, on_release=self._on_release) as listener:
             try:

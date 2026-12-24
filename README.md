@@ -63,6 +63,28 @@ See [`config.example.toml`](config.example.toml) for all options:
   ```
   and export `GROQ_API_KEY` (or `OPENAI_API_KEY`).
 
+## Voice to Board
+
+A second key can post what you say to a GitHub issue instead of pasting it, for a thread where Claude and Gemini both answer (a `duet` script watching that issue). It is off until you set `repo`:
+
+```toml
+[board]
+key = "ctrl_r"
+repo = "you/private-repo"
+issue = 12
+```
+
+Hold **Right Ctrl** and start with a name, or with no name to ask both:
+
+| You say | Posted |
+|---|---|
+| "Is the save system safe?" | `both: Is the save system safe?` |
+| "Gemini, check that against the docs" | `gemini: check that against the docs` |
+| "Both build, add the retry" | `both build: add the retry` |
+| "Reset" | `reset:` |
+
+It posts as soon as you release the key, with no review step, using the GitHub CLI (`gh auth login` once). Use a private repo.
+
 ## Useful Commands
 
 ```bash
